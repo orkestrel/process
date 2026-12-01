@@ -1,7 +1,10 @@
 import {
+	appendMatrixConflict,
 	collectMatrixOwed,
+	dropMatrixRow,
 	executeScenarios,
 	renderMatrixFindings,
+	replaceMatrixOutcome,
 	scanMatrix,
 	scanMatrixCases,
 	scanMatrixIdle,
@@ -12,13 +15,11 @@ import {
 } from '@orkestrel/test'
 import { describe, expect, it } from 'vitest'
 import {
-	appendMatrixConflict,
 	appendRawProcessMatrixRow,
 	buildProcessScenarios,
 	buildProcessSubjects,
 	collectProcessCases,
 	createProcessScenarioContext,
-	dropMatrixRow,
 	PROCESS_EVENTS_MATRIX,
 	PROCESS_EXEC_STRICTS,
 	PROCESS_EXEC_TRIGGERS,
@@ -26,7 +27,6 @@ import {
 	PROCESS_STATES,
 	PROCESS_SURFACES,
 	readProcessMatrix,
-	replaceMatrixOutcome,
 } from './setupServer.js'
 
 const PROCESS_MATRIX = readProcessMatrix()
@@ -151,9 +151,9 @@ describe('process matrix planted negative controls', () => {
 		const mutated = appendMatrixConflict(
 			PROCESS_MATRIX,
 			'process-1',
-			'process-999',
 			'to',
 			'destroyed',
+			'process-999',
 		)
 		const staticFindings = scanMatrix(mutated)
 		const transitionFindings = scanMatrixTransitions(mutated, {

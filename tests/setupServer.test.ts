@@ -4,9 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { createRecorder } from '@orkestrel/test'
 import { isExited, waitForExit } from '@src/server'
 import {
-	appendMatrixConflict,
 	appendRawProcessMatrixRow,
-	buildMatrixSubjects,
 	buildProcessMount,
 	buildProcessScenarios,
 	buildProcessStat,
@@ -15,7 +13,6 @@ import {
 	childCommand,
 	collectProcessCases,
 	createProcessScenarioContext,
-	dropMatrixRow,
 	ExitBoundary,
 	killChildIfAlive,
 	killPidIfPositive,
@@ -26,8 +23,6 @@ import {
 	PROCESS_STATES,
 	PROCESS_SURFACES,
 	readProcessMatrix,
-	replaceMatrixOutcome,
-	replaceMatrixWhy,
 	resolveChildFixture,
 } from './setupServer.js'
 
@@ -185,12 +180,10 @@ describe('process matrix catalogs, scenarios, and mutation helpers', () => {
 
 	it('builds all 28 transitions, 28 scenarios, 40 subjects, and 40 real cases', async () => {
 		const subjects = buildProcessSubjects()
-		const grid = buildMatrixSubjects({ from: PROCESS_STATES, event: PROCESS_EVENTS_MATRIX })
 		const transitions = buildProcessTransitions()
 		const scenarios = buildProcessScenarios()
 		const cases = await collectProcessCases()
 
-		expect(grid).toHaveLength(28)
 		expect(subjects).toHaveLength(40)
 		expect(transitions).toHaveLength(28)
 		expect(scenarios).toHaveLength(28)
@@ -208,23 +201,8 @@ describe('process matrix catalogs, scenarios, and mutation helpers', () => {
 		expect(context.outcome).toBe('accepted')
 	})
 
-	it('drops a row, replaces outcomes and rationale, and appends conflicts or raw rows', () => {
+	it('appends raw process matrix rows and drops named ids', () => {
 		const matrix = readProcessMatrix()
-
-		const dropped = dropMatrixRow(matrix, 'process-1')
-		expect(dropped.rows).toHaveLength(matrix.rows.length - 1)
-		expect(dropped.rows.some((row) => row.id === 'process-1')).toBe(false)
-
-		const retargeted = replaceMatrixOutcome(matrix, 'process-20', 'to', 'running')
-		const replacedRow = retargeted.rows.find((row) => row.id === 'process-20')
-		expect(replacedRow?.outcomes.find((outcome) => outcome.key === 'to')?.value).toBe('running')
-
-		const reworded = replaceMatrixWhy(matrix, 'process-1', 'Updated rationale.')
-		expect(reworded.rows.find((row) => row.id === 'process-1')?.why).toBe('Updated rationale.')
-
-		const conflicted = appendMatrixConflict(matrix, 'process-1', 'process-999', 'to', 'destroyed')
-		expect(conflicted.rows).toHaveLength(matrix.rows.length + 1)
-
 		const appended = appendRawProcessMatrixRow(
 			'| process-998 | supervisor | orphan | deliver | | | orphan | noOp | Orphaned state loop on the supervisor surface. | holds | |',
 			['process-1'],
