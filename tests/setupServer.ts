@@ -6,10 +6,8 @@ import type {
 	StateTransition,
 } from '@orkestrel/test'
 import type { ExecuteResult, ProcessCommand, ProcessInterface } from '@src/core'
-import type { ChildProcess } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { holds } from '@orkestrel/contract'
 import {
 	buildMatrixSubjects,
 	filterMatrixDistinct,
@@ -19,9 +17,9 @@ import {
 	waitForCondition,
 	waitForDelay,
 } from '@orkestrel/test'
-import { readMatrix } from '@orkestrel/test/server'
+import { readMatrix, terminatePid } from '@orkestrel/test/server'
 import { isProcessError } from '@src/core'
-import { createProcess, execute, isExited, Process, Supervisor, waitForExit } from '@src/server'
+import { createProcess, execute, Process, Supervisor } from '@src/server'
 
 const WORKSPACE_ROOT = resolveRoot(import.meta)
 const MATRIX_DIRECTORY = new URL('tests/fixtures/matrices/', WORKSPACE_ROOT)
@@ -159,21 +157,6 @@ export class ExitBoundary {
 	off(_event: 'exit', listener: () => void): void {
 		this.#listeners.splice(this.#listeners.indexOf(listener), 1)
 	}
-}
-
-/** Sends `SIGKILL` to a positive process id during test cleanup without failing if it already exited. */
-export function killPidIfPositive(pid: number): void {
-	if (pid > 0) holds(() => process.kill(pid, 'SIGKILL'))
-}
-
-/** Force-kills a child process and waits for exit only when it has not exited already. */
-export async function killChildIfAlive(
-	child: Pick<ChildProcess, 'exitCode' | 'signalCode' | 'once' | 'off' | 'kill' | 'pid'>,
-	timeout = 5_000,
-): Promise<void> {
-	if (isExited(child)) return
-	holds(() => child.kill('SIGKILL'))
-	await waitForExit(child, timeout)
 }
 
 /** Lists all subsystems modeled in `process.md`. */
@@ -456,7 +439,7 @@ export class ProcessScenarioContext {
 
 	/** Releases any live child, grandchild pid, and observation surfaces held by this context. */
 	async dispose(): Promise<void> {
-		killPidIfPositive(this.#grandchildPid)
+		terminatePid(this.#grandchildPid)
 		this.#grandchildPid = 0
 		const target = this.#supervisor ?? this.#process
 		this.#supervisor = undefined

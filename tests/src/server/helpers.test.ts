@@ -7,7 +7,7 @@ import { join, win32 } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { holds } from '@orkestrel/contract'
 import { captureError, createRecorder, waitForCondition, waitForDelay } from '@orkestrel/test'
-import { createScratch, isRunning } from '@orkestrel/test/server'
+import { createScratch, isRunning, terminateChild, terminatePid } from '@orkestrel/test/server'
 import { isProcessError, ProcessError } from '@src/core'
 import {
 	buildExecutableCandidates,
@@ -58,8 +58,6 @@ import {
 	buildProcessMount,
 	buildProcessStat,
 	childCommand,
-	killChildIfAlive,
-	killPidIfPositive,
 	ExitBoundary,
 	resolveChildFixture,
 } from '../../setupServer.js'
@@ -112,7 +110,7 @@ describe('inspectProcess', () => {
 			expect(isExited(child)).toBe(true)
 			expect(inspectProcess(pid)).toBe(false)
 		} finally {
-			await killChildIfAlive(child)
+			await terminateChild(child)
 		}
 	})
 
@@ -146,7 +144,7 @@ describe('inspectProcess', () => {
 				expect(isExited(child)).toBe(true)
 				expect(inspectProcess(-pid)).toBe(false)
 			} finally {
-				await killChildIfAlive(child)
+				await terminateChild(child)
 			}
 		},
 	)
@@ -1211,10 +1209,10 @@ describe('stopChild', () => {
 			} finally {
 				const [rootedLine = ''] = rootedOutput.join('').split(/\r\n|\n/u)
 				const held = Number.parseInt(rootedLine.replace('grandchild:', ''), 10)
-				killPidIfPositive(held)
+				terminatePid(held)
 				const [orphanedLine = ''] = orphanedOutput.join('').split(/\r\n|\n/u)
 				const abandoned = Number.parseInt(orphanedLine.replace('grandchild:', ''), 10)
-				killPidIfPositive(abandoned)
+				terminatePid(abandoned)
 				holds(() => rooted.kill('SIGKILL'))
 				holds(() => orphaned.kill('SIGKILL'))
 			}

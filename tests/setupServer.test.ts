@@ -1,8 +1,7 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createRecorder } from '@orkestrel/test'
-import { isExited, waitForExit } from '@src/server'
 import {
 	appendRawProcessMatrixRow,
 	buildProcessMount,
@@ -14,8 +13,6 @@ import {
 	collectProcessCases,
 	createProcessScenarioContext,
 	ExitBoundary,
-	killChildIfAlive,
-	killPidIfPositive,
 	PROCESS_EVENTS_MATRIX,
 	PROCESS_EXEC_STRICTS,
 	PROCESS_EXEC_TRIGGERS,
@@ -128,30 +125,6 @@ describe('resolveChildFixture spawned for real', () => {
 		const result = spawnSync(process.execPath, [resolveChildFixture(), 'exit', '3'])
 		expect(result.error).toBeUndefined()
 		expect(result.status).toBe(3)
-	})
-})
-
-describe('process termination helpers', () => {
-	it('terminates a live pid safely and ignores non-positive ids', async () => {
-		killPidIfPositive(0)
-		const child = spawn(process.execPath, [resolveChildFixture(), 'sleep'], { stdio: 'ignore' })
-		const pid = child.pid
-		if (pid === undefined) throw new Error('The sleep fixture did not spawn')
-		try {
-			killPidIfPositive(pid)
-			await waitForExit(child, 5_000)
-			expect(isExited(child)).toBe(true)
-		} finally {
-			await killChildIfAlive(child)
-		}
-	})
-
-	it('kills a live child process when still running and resolves cleanly once exited', async () => {
-		const child = spawn(process.execPath, [resolveChildFixture(), 'sleep'], { stdio: 'ignore' })
-		await killChildIfAlive(child)
-		expect(isExited(child)).toBe(true)
-		await killChildIfAlive(child)
-		expect(isExited(child)).toBe(true)
 	})
 })
 

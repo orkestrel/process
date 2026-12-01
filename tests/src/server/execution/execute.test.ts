@@ -3,10 +3,10 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createRecorder, waitForDelay } from '@orkestrel/test'
-import { createScratch, isRunning } from '@orkestrel/test/server'
+import { createScratch, isRunning, terminatePid } from '@orkestrel/test/server'
 import { isProcessError } from '@src/core'
 import { execute, matchesOwnTable } from '@src/server'
-import { childCommand, killPidIfPositive, resolveChildFixture } from '../../../setupServer.js'
+import { childCommand, resolveChildFixture } from '../../../setupServer.js'
 
 describe('execute', () => {
 	it('spawns the same command file that it validated', async () => {
@@ -95,7 +95,7 @@ describe('execute', () => {
 				expect(isRunning(held)).toBe(false)
 				expect(elapsed).toBeLessThan(2_000)
 			} finally {
-				killPidIfPositive(held)
+				terminatePid(held)
 			}
 		},
 	)

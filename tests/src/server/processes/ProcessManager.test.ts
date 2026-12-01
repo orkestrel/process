@@ -4,10 +4,10 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { holds } from '@orkestrel/contract'
 import { captureError, createRecorder, waitForCondition, waitForDelay } from '@orkestrel/test'
-import { createScratch, isRunning } from '@orkestrel/test/server'
+import { createScratch, isRunning, terminatePid } from '@orkestrel/test/server'
 import { isProcessError, ProcessError } from '@src/core'
 import { createProcessManager } from '@src/server'
-import { childCommand, killPidIfPositive } from '../../../setupServer.js'
+import { childCommand } from '../../../setupServer.js'
 
 describe('ProcessManager', () => {
 	it('registers children by id, in launch order, and reports the live count', async () => {
@@ -255,7 +255,7 @@ describe('ProcessManager', () => {
 			expect(pid).toBe(0)
 		} finally {
 			const pid = existsSync(marker) ? Number.parseInt(readFileSync(marker, 'utf8'), 10) : 0
-			killPidIfPositive(pid)
+			terminatePid(pid)
 			scratch.destroy()
 		}
 	})
