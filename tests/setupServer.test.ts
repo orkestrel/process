@@ -22,6 +22,7 @@ import {
 	PROCESS_SPOKEN_RULES,
 	PROCESS_STATES,
 	PROCESS_SURFACES,
+	ProcessScenarioContext,
 	readProcessMatrix,
 	resolveChildFixture,
 } from './setupServer.js'
@@ -194,6 +195,7 @@ describe('process matrix catalogs, scenarios, and mutation helpers', () => {
 		const matrix = readProcessMatrix()
 		const context = createProcessScenarioContext(0)
 
+		expect(context).toBeInstanceOf(ProcessScenarioContext)
 		await context.arrange('running', 'deliver')
 		await context.act('deliver')
 		await context.assert('running', matrix)
