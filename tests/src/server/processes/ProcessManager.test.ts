@@ -7,7 +7,7 @@ import { captureError, createRecorder, waitForCondition, waitForDelay } from '@o
 import { createScratch, isRunning } from '@orkestrel/test/server'
 import { isProcessError, ProcessError } from '@src/core'
 import { createProcessManager } from '@src/server'
-import { childCommand } from '../../../setupServer.js'
+import { childCommand, killPidIfPositive } from '../../../setupServer.js'
 
 describe('ProcessManager', () => {
 	it('registers children by id, in launch order, and reports the live count', async () => {
@@ -255,7 +255,7 @@ describe('ProcessManager', () => {
 			expect(pid).toBe(0)
 		} finally {
 			const pid = existsSync(marker) ? Number.parseInt(readFileSync(marker, 'utf8'), 10) : 0
-			if (pid > 0) holds(() => process.kill(pid, 'SIGKILL'))
+			killPidIfPositive(pid)
 			scratch.destroy()
 		}
 	})

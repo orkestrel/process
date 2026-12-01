@@ -1,12 +1,33 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createRecorder } from '@orkestrel/test'
+import { isExited, waitForExit } from '@src/server'
 import {
+	appendMatrixConflict,
+	appendRawProcessMatrixRow,
+	buildMatrixSubjects,
 	buildProcessMount,
+	buildProcessScenarios,
 	buildProcessStat,
+	buildProcessSubjects,
+	buildProcessTransitions,
 	childCommand,
+	collectProcessCases,
+	createProcessScenarioContext,
+	dropMatrixRow,
 	ExitBoundary,
+	killChildIfAlive,
+	killPidIfPositive,
+	PROCESS_EVENTS_MATRIX,
+	PROCESS_EXEC_STRICTS,
+	PROCESS_EXEC_TRIGGERS,
+	PROCESS_SPOKEN_RULES,
+	PROCESS_STATES,
+	PROCESS_SURFACES,
+	readProcessMatrix,
+	replaceMatrixOutcome,
+	replaceMatrixWhy,
 	resolveChildFixture,
 } from './setupServer.js'
 
@@ -111,6 +132,104 @@ describe('resolveChildFixture spawned for real', () => {
 		const result = spawnSync(process.execPath, [resolveChildFixture(), 'exit', '3'])
 		expect(result.error).toBeUndefined()
 		expect(result.status).toBe(3)
+	})
+})
+
+describe('process termination helpers', () => {
+	it('terminates a live pid safely and ignores non-positive ids', async () => {
+		killPidIfPositive(0)
+		const child = spawn(process.execPath, [resolveChildFixture(), 'sleep'], { stdio: 'ignore' })
+		const pid = child.pid
+		if (pid === undefined) throw new Error('The sleep fixture did not spawn')
+		try {
+			killPidIfPositive(pid)
+			await waitForExit(child, 5_000)
+			expect(isExited(child)).toBe(true)
+		} finally {
+			await killChildIfAlive(child)
+		}
+	})
+
+	it('kills a live child process when still running and resolves cleanly once exited', async () => {
+		const child = spawn(process.execPath, [resolveChildFixture(), 'sleep'], { stdio: 'ignore' })
+		await killChildIfAlive(child)
+		expect(isExited(child)).toBe(true)
+		await killChildIfAlive(child)
+		expect(isExited(child)).toBe(true)
+	})
+})
+
+describe('process matrix catalogs, scenarios, and mutation helpers', () => {
+	it('reads the process matrix fixture with zero parse findings', () => {
+		const matrix = readProcessMatrix()
+
+		expect(matrix.scope).toBe('process')
+		expect(matrix.findings).toEqual([])
+		expect(matrix.rows).toHaveLength(29)
+	})
+
+	it('exports frozen surface, state, event, trigger, strict, and spoken catalogs', () => {
+		expect(Object.isFrozen(PROCESS_SURFACES)).toBe(true)
+		expect(Object.isFrozen(PROCESS_STATES)).toBe(true)
+		expect(Object.isFrozen(PROCESS_EVENTS_MATRIX)).toBe(true)
+		expect(Object.isFrozen(PROCESS_EXEC_TRIGGERS)).toBe(true)
+		expect(Object.isFrozen(PROCESS_EXEC_STRICTS)).toBe(true)
+		expect(Object.isFrozen(PROCESS_SPOKEN_RULES)).toBe(true)
+		expect(PROCESS_SURFACES).toEqual(['supervisor', 'execution'])
+		expect(PROCESS_STATES).toEqual(['running', 'inputEnded', 'exited', 'destroyed'])
+		expect(PROCESS_EVENTS_MATRIX).toHaveLength(7)
+		expect(PROCESS_EXEC_TRIGGERS).toHaveLength(6)
+		expect(PROCESS_EXEC_STRICTS).toEqual([true, false])
+		expect(PROCESS_SPOKEN_RULES).toHaveLength(5)
+	})
+
+	it('builds all 28 transitions, 28 scenarios, 40 subjects, and 40 real cases', async () => {
+		const subjects = buildProcessSubjects()
+		const grid = buildMatrixSubjects({ from: PROCESS_STATES, event: PROCESS_EVENTS_MATRIX })
+		const transitions = buildProcessTransitions()
+		const scenarios = buildProcessScenarios()
+		const cases = await collectProcessCases()
+
+		expect(grid).toHaveLength(28)
+		expect(subjects).toHaveLength(40)
+		expect(transitions).toHaveLength(28)
+		expect(scenarios).toHaveLength(28)
+		expect(cases).toHaveLength(40)
+	}, 20_000)
+
+	it('arranges running state, delivers stdin, and verifies state and cleanup', async () => {
+		const matrix = readProcessMatrix()
+		const context = createProcessScenarioContext(0)
+
+		await context.arrange('running', 'deliver')
+		await context.act('deliver')
+		await context.assert('running', matrix)
+
+		expect(context.outcome).toBe('accepted')
+	})
+
+	it('drops a row, replaces outcomes and rationale, and appends conflicts or raw rows', () => {
+		const matrix = readProcessMatrix()
+
+		const dropped = dropMatrixRow(matrix, 'process-1')
+		expect(dropped.rows).toHaveLength(matrix.rows.length - 1)
+		expect(dropped.rows.some((row) => row.id === 'process-1')).toBe(false)
+
+		const retargeted = replaceMatrixOutcome(matrix, 'process-20', 'to', 'running')
+		const replacedRow = retargeted.rows.find((row) => row.id === 'process-20')
+		expect(replacedRow?.outcomes.find((outcome) => outcome.key === 'to')?.value).toBe('running')
+
+		const reworded = replaceMatrixWhy(matrix, 'process-1', 'Updated rationale.')
+		expect(reworded.rows.find((row) => row.id === 'process-1')?.why).toBe('Updated rationale.')
+
+		const conflicted = appendMatrixConflict(matrix, 'process-1', 'process-999', 'to', 'destroyed')
+		expect(conflicted.rows).toHaveLength(matrix.rows.length + 1)
+
+		const appended = appendRawProcessMatrixRow(
+			'| process-998 | supervisor | orphan | deliver | | | orphan | noOp | Orphaned state loop on the supervisor surface. | holds | |',
+			['process-1'],
+		)
+		expect(appended.rows).toHaveLength(matrix.rows.length)
 	})
 })
 

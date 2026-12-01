@@ -58,6 +58,8 @@ import {
 	buildProcessMount,
 	buildProcessStat,
 	childCommand,
+	killChildIfAlive,
+	killPidIfPositive,
 	ExitBoundary,
 	resolveChildFixture,
 } from '../../setupServer.js'
@@ -110,7 +112,7 @@ describe('inspectProcess', () => {
 			expect(isExited(child)).toBe(true)
 			expect(inspectProcess(pid)).toBe(false)
 		} finally {
-			if (!isExited(child)) child.kill('SIGKILL')
+			await killChildIfAlive(child)
 		}
 	})
 
@@ -144,10 +146,7 @@ describe('inspectProcess', () => {
 				expect(isExited(child)).toBe(true)
 				expect(inspectProcess(-pid)).toBe(false)
 			} finally {
-				if (!isExited(child)) {
-					child.kill('SIGKILL')
-					await waitForExit(child, 5_000)
-				}
+				await killChildIfAlive(child)
 			}
 		},
 	)
@@ -1212,10 +1211,10 @@ describe('stopChild', () => {
 			} finally {
 				const [rootedLine = ''] = rootedOutput.join('').split(/\r\n|\n/u)
 				const held = Number.parseInt(rootedLine.replace('grandchild:', ''), 10)
-				if (held > 0) holds(() => process.kill(held, 'SIGKILL'))
+				killPidIfPositive(held)
 				const [orphanedLine = ''] = orphanedOutput.join('').split(/\r\n|\n/u)
 				const abandoned = Number.parseInt(orphanedLine.replace('grandchild:', ''), 10)
-				if (abandoned > 0) holds(() => process.kill(abandoned, 'SIGKILL'))
+				killPidIfPositive(abandoned)
 				holds(() => rooted.kill('SIGKILL'))
 				holds(() => orphaned.kill('SIGKILL'))
 			}
@@ -1727,10 +1726,10 @@ describe('detach', () => {
 				},
 				{ workspace: process.cwd() },
 			)
-			for (const delay of Array.from({ length: 60 }, () => 50)) {
-				if (existsSync(marker)) break
-				await waitForDelay(delay)
-			}
+			await waitForCondition('detached child writes marker', () => existsSync(marker), {
+				budget: 3_000,
+				interval: 50,
+			})
 
 			expect(reads.calls).toEqual([['read']])
 			expect(readFileSync(marker, 'utf8')).toBe('detached')
@@ -1745,10 +1744,10 @@ describe('detach', () => {
 			const marker = join(scratch.path, 'detached.txt')
 
 			detach(childCommand('write', marker), { workspace: process.cwd() })
-			for (const delay of Array.from({ length: 60 }, () => 50)) {
-				if (existsSync(marker)) break
-				await waitForDelay(delay)
-			}
+			await waitForCondition('detached child writes marker', () => existsSync(marker), {
+				budget: 3_000,
+				interval: 50,
+			})
 
 			expect(readFileSync(marker, 'utf8')).toBe('detached')
 		} finally {

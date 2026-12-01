@@ -1,10 +1,9 @@
 import type { ProcessExit } from '@src/core'
 import { Buffer } from 'node:buffer'
 import { describe, expect, it } from 'vitest'
-import { holds } from '@orkestrel/contract'
 import { createRecorder, waitForCondition, waitForDelay } from '@orkestrel/test'
 import { Supervisor } from '@src/server'
-import { childCommand } from '../../../setupServer.js'
+import { childCommand, killPidIfPositive } from '../../../setupServer.js'
 
 // The engine drives a real child through a literal face, which is what a consumer composing a
 // third face of its own writes. Each case records the moments in one shared recorder, so the order
@@ -175,7 +174,7 @@ describe('Supervisor moments', () => {
 			} finally {
 				const [line = ''] = received.join('').split(/\r\n|\n/u)
 				const pid = Number.parseInt(line.replace('grandchild:', ''), 10)
-				if (pid > 0) holds(() => process.kill(pid, 'SIGKILL'))
+				killPidIfPositive(pid)
 				await engine.destroy()
 			}
 		},

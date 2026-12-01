@@ -141,7 +141,7 @@ await new GuideCommand({
 	const manifest = parseJSON(requireValue(files['package.json'], 'Missing inventory: package.json'))
 	if (!isRecord(manifest)) throw new Error('Invalid package manifest: package.json')
 
-	it('manifest lists at least one guide', () => {
+	it('lists at least one guide in the manifest', () => {
 		expect(report.input).toEqual([])
 		expect(rows.length).toBeGreaterThan(0)
 		expect(rows.map((row) => row.entry.spec)).toContain(GUIDE_SPEC)
@@ -289,38 +289,44 @@ await new GuideCommand({
 	describe('public package faces', () => {
 		// Each literal refusal list is independent of the live Source that the assertion reads. A
 		// widened `module` can therefore leak a neighbouring face without changing its expectation.
-		for (const face of FACES) {
-			const refusal = requireValue(
-				REFUSALS[face.specifier],
-				`Missing refusal list: ${face.specifier}`,
-			)
-			const { foreign, shared } = refusal
-			const neighbour = requireValue(
-				FACES.find((candidate) => candidate.specifier !== face.specifier),
-				`Missing neighbouring face: ${face.specifier}`,
-			)
-			const neighbouring = requireValue(
-				SOURCES.get(neighbour.specifier),
-				`Unmapped neighbouring specifier: ${neighbour.specifier}`,
-			)
-			const neighbouringNames = neighbouring.surface().map((symbol) => symbol.name)
-
-			it(`keeps the refusal list aligned with the neighbouring face for ${face.specifier}`, () => {
+		describe.for(
+			FACES.map((face) => {
+				const refusal = requireValue(
+					REFUSALS[face.specifier],
+					`Missing refusal list: ${face.specifier}`,
+				)
+				const neighbour = requireValue(
+					FACES.find((candidate) => candidate.specifier !== face.specifier),
+					`Missing neighbouring face: ${face.specifier}`,
+				)
+				const neighbouring = requireValue(
+					SOURCES.get(neighbour.specifier),
+					`Unmapped neighbouring specifier: ${neighbour.specifier}`,
+				)
+				const source = requireValue(SOURCES.get(face.specifier), 'Unmapped specifier')
+				return {
+					specifier: face.specifier,
+					foreign: refusal.foreign,
+					shared: refusal.shared,
+					neighbouringNames: neighbouring.surface().map((symbol) => symbol.name),
+					published: source.surface().map((symbol) => symbol.name),
+				}
+			}),
+		)('face $specifier', ({ foreign, shared, neighbouringNames, published }) => {
+			it('keeps the refusal list aligned with the neighbouring face', () => {
 				expect([...foreign].sort()).toEqual(
 					neighbouringNames.filter((name) => !shared.includes(name)).sort(),
 				)
 			})
 
-			it(`publishes none of a neighbouring face's names on ${face.specifier}`, () => {
-				const source = requireValue(SOURCES.get(face.specifier), 'Unmapped specifier')
-				const published = source.surface().map((symbol) => symbol.name)
+			it('publishes none of a neighbouring face’s names', () => {
 				expect(foreign.length).toBeGreaterThan(0)
 				expect(foreign.filter((name) => published.includes(name))).toEqual([])
 				expect(
 					shared.filter((name) => !published.includes(name) || !neighbouringNames.includes(name)),
 				).toEqual([])
 			})
-		}
+		})
 
 		it('derives the exact package export keys from the same face map', () => {
 			const exports: unknown = Object.getOwnPropertyDescriptor(manifest, 'exports')?.value
@@ -370,25 +376,31 @@ await new GuideCommand({
 		},
 	])
 
-	for (const entry of POPULATIONS) {
-		const source = createSource({ files: entry.files, module: entry.module })
-
-		describe(`${entry.name}`, () => {
-			it('has non-empty direct and barrel populations', () => {
-				expect(source.exports().length).toBeGreaterThan(0)
-				expect(source.surface().length).toBeGreaterThan(0)
-			})
-			it('strands exactly its expected declarations', () => {
-				expect(findMissingSymbols(source.exports(), source.surface())).toEqual(entry.stranded)
-			})
-			it('re-exports exactly its expected phantom symbols', () => {
-				expect(findMissingSymbols(source.surface(), source.exports())).toEqual(entry.phantom)
-			})
+	describe.for(
+		POPULATIONS.map((entry) => ({
+			...entry,
+			source: createSource({ files: entry.files, module: entry.module }),
+		})),
+	)('$name', (entry) => {
+		it('has non-empty direct and barrel populations', () => {
+			expect(entry.source.exports().length).toBeGreaterThan(0)
+			expect(entry.source.surface().length).toBeGreaterThan(0)
 		})
-	}
+		it('strands exactly its expected declarations', () => {
+			expect(findMissingSymbols(entry.source.exports(), entry.source.surface())).toEqual(
+				entry.stranded,
+			)
+		})
+		it('re-exports exactly its expected phantom symbols', () => {
+			expect(findMissingSymbols(entry.source.surface(), entry.source.exports())).toEqual(
+				entry.phantom,
+			)
+		})
+	})
 
-	for (const { entry, guide, source } of rows) {
-		describe(`${entry.concept}`, () => {
+	describe.for(rows.map((row) => ({ ...row, concept: row.entry.concept })))(
+		'guide $concept',
+		({ entry, guide, source }) => {
 			it('uses only listed fence languages', () => {
 				expect(report.fences.filter((finding) => finding.spec === entry.spec)).toEqual([])
 			})
@@ -478,23 +490,23 @@ await new GuideCommand({
 			// the alias because a public guide example must import through a published specifier; a
 			// foreign package stays external and is compared against no face.
 			it('imports through a published specifier in every ts fence', () => {
-				const refused: string[] = []
-				for (const fence of guide.fences().filter((row) => row.language === EXAMPLE_LANGUAGE)) {
-					const projected = extractSourceLines(fence.code)
-						.map((line) => line.code)
-						.join('\n')
-					for (const statement of extractFenceImports(projected)) {
-						const specifier = statement.specifier
-						if (specifier.startsWith('@src/') || specifier.startsWith('@app/')) {
-							refused.push(specifier)
-							continue
-						}
-						if (SOURCES.has(specifier)) continue
-						if (specifier === PACKAGE_NAME || specifier.startsWith(`${PACKAGE_NAME}/`)) {
-							refused.push(specifier)
-						}
-					}
-				}
+				const refused = guide
+					.fences()
+					.filter((row) => row.language === EXAMPLE_LANGUAGE)
+					.flatMap((fence) =>
+						extractFenceImports(
+							extractSourceLines(fence.code)
+								.map((line) => line.code)
+								.join('\n'),
+						).map((statement) => statement.specifier),
+					)
+					.filter(
+						(specifier) =>
+							specifier.startsWith('@src/') ||
+							specifier.startsWith('@app/') ||
+							(!SOURCES.has(specifier) &&
+								(specifier === PACKAGE_NAME || specifier.startsWith(`${PACKAGE_NAME}/`))),
+					)
 				expect(refused).toEqual([])
 			})
 			// The Tests section is an inventory of what this package proves, so a proof that exists and is
@@ -510,8 +522,8 @@ await new GuideCommand({
 				).toEqual([])
 				expect(UNLISTED_TESTS.filter((path) => listed.includes(path))).toEqual([])
 			})
-		})
-	}
+		},
+	)
 
 	// ── Flagship fence transcriptions ────────────────────────────────────────────
 	//
@@ -692,14 +704,13 @@ await new GuideCommand({
 				table.matchAll(/^\| `(\w+)` +\| const +\| [^|]+ \| (.+?) +\|$/gmu),
 				(match) => ({ name: match[1] ?? '', summary: match[2] ?? '' }),
 			)
-			const unnamed: string[] = []
-			for (const row of records) {
+			const unnamed = records.flatMap((row) => {
 				const value = requireValue(CONSTANTS[row.name], `Undeclared constant row: ${row.name}`)
 				const literals = typeof value === 'object' ? [...value] : [String(value)]
-				for (const literal of literals) {
-					if (!row.summary.includes(literal)) unnamed.push(`${row.name} ${literal}`)
-				}
-			}
+				return literals
+					.filter((literal) => !row.summary.includes(literal))
+					.map((literal) => `${row.name} ${literal}`)
+			})
 
 			expect(records.map((row) => row.name).sort()).toEqual(Object.keys(CONSTANTS).sort())
 			expect(unnamed).toEqual([])
@@ -868,17 +879,15 @@ await new GuideCommand({
 				stdio: 'ignore',
 			})
 
-			if (!isExited(reporter)) {
-				killProcess(reporter, 'SIGTERM')
-				await waitForExit(reporter, 1_000)
-			}
-			if (!isExited(reporter) && process.platform === 'win32') {
-				await killTree(reporter.pid ?? 0, 5_000)
-			}
-			if (!isExited(reporter)) {
-				killProcess(reporter, 'SIGKILL')
-				await waitForExit(reporter, 5_000)
-			}
+			await (!isExited(reporter)
+				? (killProcess(reporter, 'SIGTERM'), waitForExit(reporter, 1_000))
+				: Promise.resolve())
+			await (!isExited(reporter) && process.platform === 'win32'
+				? killTree(reporter.pid ?? 0, 5_000)
+				: Promise.resolve())
+			await (!isExited(reporter)
+				? (killProcess(reporter, 'SIGKILL'), waitForExit(reporter, 5_000))
+				: Promise.resolve())
 			expect(isExited(reporter)).toBe(true)
 		})
 
@@ -1281,11 +1290,9 @@ await new GuideCommand({
 	])
 
 	describe('unfenced TSDoc examples', () => {
-		for (const row of EXAMPLES) {
-			it(`returns what ${row.name}'s example claims`, () => {
-				expect(row.value).toStrictEqual(row.claim)
-			})
-		}
+		it.for(EXAMPLES)('returns the example value for $name', (row) => {
+			expect(row.value).toStrictEqual(row.claim)
+		})
 
 		// `Supervisor`'s class block and its `deliver` member block each spawn a real child and await a
 		// promise, so each is its own asynchronous case instead of a row in the table, which holds
