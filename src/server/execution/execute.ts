@@ -1,5 +1,5 @@
 import type { ExecuteOptions, ExecuteResult, ProcessCommand } from '@src/core'
-import { Execution } from '../processes/Execution.js'
+import { ProcessExecution } from '../processes/ProcessExecution.js'
 
 /**
  * Runs one command to completion, buffering its output, and settles with the outcome.
@@ -42,7 +42,5 @@ export async function execute(
 	command: ProcessCommand,
 	options?: ExecuteOptions,
 ): Promise<ExecuteResult> {
-	const execution = new Execution(command, options)
-	const result = await execution.settled
-	return execution.read(result)
+	return new ProcessExecution(command, options).read()
 }

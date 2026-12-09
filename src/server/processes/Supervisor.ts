@@ -1,6 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { ProcessExit, ProcessOptions } from '@src/core'
-import type { ProcessMember, SupervisorFace } from '../types.js'
+import type { ProcessMember, SupervisorFace, SupervisorInterface } from '../types.js'
 import { Buffer } from 'node:buffer'
 import { spawn } from 'node:child_process'
 import { Readable } from 'node:stream'
@@ -75,7 +75,7 @@ import {
  * await engine.destroy()
  * ```
  */
-export class Supervisor {
+export class Supervisor implements SupervisorInterface {
 	readonly #chunk: (text: string) => void
 	readonly #fault: (cause: unknown) => void
 	readonly #relieve: (() => void) | undefined

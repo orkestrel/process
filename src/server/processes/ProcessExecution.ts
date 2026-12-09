@@ -1,7 +1,8 @@
 import type { ExecuteOptions, ExecuteResult, ProcessCommand } from '@src/core'
-import type { ProcessMember } from '../types.js'
+import type { ProcessExecutionInterface, ProcessMember } from '../types.js'
 import { Buffer } from 'node:buffer'
 import { spawn } from 'node:child_process'
+import { pinMembers } from '@orkestrel/contract'
 import {
 	createExecuteError,
 	PROCESS_CONFIRMATION,
@@ -26,8 +27,19 @@ import {
 	validateWorkspace,
 } from '../helpers.js'
 
-/** Owns the child, capture, cancellation, and terminal state of one buffered execution. */
-export class Execution {
+/**
+ * Owns the child, capture, cancellation, and terminal state of one buffered execution.
+ *
+ * @example
+ * ```ts
+ * import { ProcessExecution } from '@orkestrel/process/server'
+ *
+ * const run = new ProcessExecution({ file: 'node', arguments: ['--version'] })
+ * const result = await run.read()
+ * result.code // 0
+ * ```
+ */
+export class ProcessExecution implements ProcessExecutionInterface {
 	readonly #signal: AbortSignal | undefined
 	readonly #settled: PromiseWithResolvers<ExecuteResult>
 	readonly #terminate: AbortController
@@ -213,11 +225,25 @@ export class Execution {
 		}
 	}
 
-	get settled(): Promise<ExecuteResult> {
-		return this.#settled.promise
-	}
-
-	read(result: ExecuteResult): ExecuteResult {
+	/**
+	 * Awaits the buffered execution outcome and applies strict failure delivery.
+	 *
+	 * @returns The settled {@link ExecuteResult} record when the run succeeded or strict mode is
+	 *   disabled
+	 * @throws Thrown when the run failed under strict mode, as a {@link ProcessError} instance
+	 *   carrying the settled result
+	 *
+	 * @example
+	 * ```ts
+	 * import { ProcessExecution } from '@orkestrel/process/server'
+	 *
+	 * const run = new ProcessExecution({ file: 'node', arguments: ['--version'] })
+	 * const result = await run.read()
+	 * result.code // 0
+	 * ```
+	 */
+	async read(): Promise<ExecuteResult> {
+		const result = await this.#settled.promise
 		if (result.failed && this.#strict) {
 			if (this.#cause !== undefined && this.#cause === this.#inputFailure.signal.reason) {
 				throw new ProcessError(`Command '${result.command}' failed while writing standard input`, {
@@ -230,5 +256,9 @@ export class Execution {
 			throw createExecuteError(result, result.aborted ? this.#signal?.reason : this.#cause)
 		}
 		return result
+	}
+
+	static {
+		pinMembers(ProcessExecution.prototype, 'ProcessExecution')
 	}
 }

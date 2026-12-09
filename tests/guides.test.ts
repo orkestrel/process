@@ -28,7 +28,7 @@ const MODULES = Object.freeze({
  */
 const INTERNALS: Readonly<Record<string, readonly string[]>> = Object.freeze({
 	'@orkestrel/process': Object.freeze([]),
-	'@orkestrel/process/server': Object.freeze(['class Execution']),
+	'@orkestrel/process/server': Object.freeze([]),
 })
 /**
  * Declarations deliberately kept out of the barrel, as `computeSymbolKey` strings.
@@ -186,12 +186,15 @@ await new GuideCommand({
 				'Duplex',
 				'Process',
 				'ProcessChildInterface',
+				'ProcessExecution',
+				'ProcessExecutionInterface',
 				'ProcessManager',
 				'ProcessMember',
 				'ProcessStat',
 				'ProcessTask',
 				'Supervisor',
 				'SupervisorFace',
+				'SupervisorInterface',
 				'buildExecutableCandidates',
 				'buildExecuteResult',
 				'buildPlatformSpawn',
@@ -441,6 +444,10 @@ await new GuideCommand({
 
 			it('keeps behavioral interfaces and implementing classes in parity', () => {
 				expect(report.methods.filter((finding) => finding.spec === entry.spec)).toEqual([])
+			})
+
+			it('keeps documented method groups aligned with declared behavioral types', () => {
+				expect(report.declarations.filter((finding) => finding.spec === entry.spec)).toEqual([])
 			})
 
 			// The equality gate: a `Summary` cell against its export's description paragraph, a

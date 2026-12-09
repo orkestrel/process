@@ -11,7 +11,8 @@
  * table the Node-side readers parse.
  */
 
-import type { ProcessExit } from '@src/core'
+import type { Readable } from 'node:stream'
+import type { ExecuteResult, ProcessExit } from '@src/core'
 
 /**
  * Represents the child boundary the termination helpers drive.
@@ -133,4 +134,166 @@ export interface SupervisorFace {
 	readonly terminal: (exit: ProcessExit) => void
 	/** Releases whatever the face still holds after the terminal moment. */
 	readonly teardown: () => void
+}
+
+/**
+ * Represents one buffered command execution — exposes outcome settlement and strict-mode failure
+ * delivery through the `read` method.
+ */
+export interface ProcessExecutionInterface {
+	/**
+	 * Awaits the buffered execution outcome and applies strict failure delivery.
+	 *
+	 * @returns The settled {@link ExecuteResult} record when the run succeeded or strict mode is
+	 *   disabled
+	 * @throws Thrown when the run failed under strict mode, as a {@link ProcessError} instance
+	 *   carrying the settled result
+	 *
+	 * @example
+	 * ```ts
+	 * import { ProcessExecution } from '@orkestrel/process/server'
+	 *
+	 * const run = new ProcessExecution({ file: 'node', arguments: ['--version'] })
+	 * const result = await run.read()
+	 * result.code // 0
+	 * ```
+	 */
+	read(): Promise<ExecuteResult>
+}
+
+/**
+ * Represents the Node supervision engine composed by the `Process` class and `Duplex` class —
+ * exposes the live child stream, exit facts, stderr evidence, and bounded input and termination
+ * controls.
+ */
+export interface SupervisorInterface {
+	/** Holds the child's standard-output stream, for the composing face to attach its own consumer to. */
+	readonly stdout: Readable
+	/** Holds the host process id, fixed when construction returns, or the `undefined` value when the spawn produced none or was refused. */
+	readonly pid: number | undefined
+	/** Holds the exit code the host recorded, or the `null` value while the child has not exited and when a signal ended it. */
+	readonly code: number | null
+	/** Holds the terminating signal name the host recorded, or the `null` value while the child has not exited and when it exited on its own. */
+	readonly signal: string | null
+	/** Holds the decoded byte-bounded stderr tail, frozen at the terminal moment. */
+	readonly evidence: string
+	/** Reports whether the terminal moment arrived and the `exit` promise settled. */
+	readonly settled: boolean
+	/** Reports whether termination began, including after the terminal moment. */
+	readonly terminated: boolean
+	/** Settles at the child's own ending, awaited without the terminal moment's drain window. */
+	readonly ended: Promise<void>
+	/** Settles with the terminal child state, observed once after stream close or the drain cutoff. */
+	readonly exit: Promise<ProcessExit>
+	/**
+	 * Writes raw bytes to the open standard-input channel.
+	 *
+	 * @param bytes - The payload to write, already framed by the caller
+	 * @returns True if the host accepted the bytes without reporting a fault; false otherwise
+	 *
+	 * @example
+	 * ```ts
+	 * import { Supervisor } from '@orkestrel/process/server'
+	 *
+	 * const engine = new Supervisor(
+	 * 	{
+	 * 		command: { file: 'node', arguments: ['-e', 'process.stdin.pipe(process.stdout)'] },
+	 * 		workspace: process.cwd(),
+	 * 		writable: true,
+	 * 	},
+	 * 	{
+	 * 		chunk: () => undefined,
+	 * 		fault: () => undefined,
+	 * 		close: () => undefined,
+	 * 		terminal: () => undefined,
+	 * 		teardown: () => undefined,
+	 * 	},
+	 * )
+	 * const accepted = await engine.deliver(new TextEncoder().encode('ping\n'))
+	 * accepted // true
+	 * await engine.destroy()
+	 * ```
+	 */
+	deliver(bytes: Uint8Array): Promise<boolean>
+	/**
+	 * Closes the standard-input channel while leaving the child running.
+	 *
+	 * @returns The stable barrier shared by every call
+	 *
+	 * @example
+	 * ```ts
+	 * import { Supervisor } from '@orkestrel/process/server'
+	 *
+	 * const engine = new Supervisor(
+	 * 	{
+	 * 		command: { file: 'node', arguments: ['-e', 'process.stdin.resume()'] },
+	 * 		workspace: process.cwd(),
+	 * 		writable: true,
+	 * 	},
+	 * 	{
+	 * 		chunk: () => undefined,
+	 * 		fault: () => undefined,
+	 * 		close: () => undefined,
+	 * 		terminal: () => undefined,
+	 * 		teardown: () => undefined,
+	 * 	},
+	 * )
+	 * await engine.end()
+	 * await engine.destroy()
+	 * ```
+	 */
+	end(): Promise<void>
+	/**
+	 * Terminates the child process tree and reaches the terminal observation moment.
+	 *
+	 * @returns True if the child's native exit was observed; false otherwise
+	 *
+	 * @example
+	 * ```ts
+	 * import { Supervisor } from '@orkestrel/process/server'
+	 *
+	 * const engine = new Supervisor(
+	 * 	{
+	 * 		command: { file: 'node', arguments: ['-e', 'setInterval(() => {}, 1000)'] },
+	 * 		workspace: process.cwd(),
+	 * 	},
+	 * 	{
+	 * 		chunk: () => undefined,
+	 * 		fault: () => undefined,
+	 * 		close: () => undefined,
+	 * 		terminal: () => undefined,
+	 * 		teardown: () => undefined,
+	 * 	},
+	 * )
+	 * const stopped = await engine.stop()
+	 * stopped // true
+	 * ```
+	 */
+	stop(): Promise<boolean>
+	/**
+	 * Stops the child and releases the composing face after the terminal state freezes.
+	 *
+	 * @returns The stable barrier shared by every call
+	 *
+	 * @example
+	 * ```ts
+	 * import { Supervisor } from '@orkestrel/process/server'
+	 *
+	 * const engine = new Supervisor(
+	 * 	{
+	 * 		command: { file: 'node', arguments: ['-e', 'setInterval(() => {}, 1000)'] },
+	 * 		workspace: process.cwd(),
+	 * 	},
+	 * 	{
+	 * 		chunk: () => undefined,
+	 * 		fault: () => undefined,
+	 * 		close: () => undefined,
+	 * 		terminal: () => undefined,
+	 * 		teardown: () => undefined,
+	 * 	},
+	 * )
+	 * await engine.destroy()
+	 * ```
+	 */
+	destroy(): Promise<void>
 }
