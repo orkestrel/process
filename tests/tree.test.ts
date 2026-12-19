@@ -1,3 +1,4 @@
+import * as tla from 'tla'
 import {
 	appendMatrixConflict,
 	collectMatrixOwed,
@@ -5,6 +6,7 @@ import {
 	executeScenarios,
 	type MatrixCase,
 	renderMatrixFindings,
+	renderTLAFindings,
 	replaceMatrixOutcome,
 	scanMatrix,
 	scanMatrixCases,
@@ -14,6 +16,7 @@ import {
 	scanMatrixTransitions,
 	scanMatrixUnlisted,
 } from '@orkestrel/test'
+import { listTLASpecs, readTLASpec, scanTLA, scanTLACitations } from '@orkestrel/test/server'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
 	appendRawProcessMatrixRow,
@@ -21,6 +24,7 @@ import {
 	buildProcessSubjects,
 	collectProcessCases,
 	createProcessScenarioContext,
+	PACKAGE_ROOT,
 	PROCESS_EVENTS_MATRIX,
 	PROCESS_EXEC_STRICTS,
 	PROCESS_EXEC_TRIGGERS,
@@ -28,6 +32,8 @@ import {
 	PROCESS_STATES,
 	PROCESS_SURFACES,
 	readProcessMatrix,
+	TLA_CASES,
+	TLA_DIRECTORY,
 } from './setupServer.js'
 
 const PROCESS_MATRIX = readProcessMatrix()
@@ -268,4 +274,25 @@ describe('process matrix planted negative controls', () => {
 			findings.some((finding) => finding.id === 'process-999' && finding.rule === 'condition'),
 		).toBe(true)
 	})
+})
+
+describe('TLA-ts concurrency models', () => {
+	it('lists every tracked TLA-ts specification 1:1 with TLA_CASES', () => {
+		const names = TLA_CASES.map((entry) => entry.name)
+		expect(listTLASpecs(TLA_DIRECTORY)).toStrictEqual(
+			names.toSorted((left, right) => left.localeCompare(right, 'en')),
+		)
+	})
+
+	it.for(TLA_CASES)(
+		'verifies $name TLA-ts model and negative controls',
+		{ timeout: 60_000 },
+		async (entry) => {
+			const source = readTLASpec(TLA_DIRECTORY, entry.name)
+			expect(renderTLAFindings(scanTLACitations(PACKAGE_ROOT, entry, source))).toBe('')
+			const result = await scanTLA(tla, entry, source)
+			expect(renderTLAFindings(result.findings)).toBe('')
+			expect(result.distinct).toBeGreaterThan(0)
+		},
+	)
 })

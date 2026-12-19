@@ -4,10 +4,12 @@ import type {
 	MatrixSubject,
 	StateScenario,
 	StateTransition,
+	TLACase,
 } from '@orkestrel/test'
 import type { ExecuteResult, ProcessCommand, ProcessInterface } from '@src/core'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
 	buildMatrixSubjects,
 	filterMatrixDistinct,
@@ -22,6 +24,10 @@ import { isProcessError } from '@src/core'
 import { createProcess, execute, Process, Supervisor } from '@src/server'
 
 const WORKSPACE_ROOT = resolveRoot(import.meta)
+/** Names the package root directory anchored from `tests/setupServer.ts`. */
+export const PACKAGE_ROOT: string = fileURLToPath(WORKSPACE_ROOT)
+/** Names the TLA-ts fixture directory under `tests/fixtures/tla`. */
+export const TLA_DIRECTORY: string = fileURLToPath(new URL('tests/fixtures/tla', WORKSPACE_ROOT))
 const MATRIX_DIRECTORY = new URL('tests/fixtures/matrices/', WORKSPACE_ROOT)
 const MATRIX_FILE = new URL('tests/fixtures/matrices/process.md', WORKSPACE_ROOT)
 const WORKSPACE_PATH = WORKSPACE_ROOT.pathname.replace(/^\/([A-Za-z]:\/)/u, '$1')
@@ -702,3 +708,115 @@ export function appendRawProcessMatrixRow(
 		.filter((line) => !dropIds.some((id) => line.startsWith(`| ${id} `)))
 	return parseMatrix('process', `${lines.join('\n')}\n${rawLine}\n`)
 }
+
+/** Declares the bounded TLA-ts concurrency models verified by `tests/tree.test.ts`. */
+export const TLA_CASES: readonly TLACase[] = Object.freeze([
+	{
+		name: 'supervisorLifecycle',
+		subjects: ['src/server/processes/Supervisor.ts'],
+		deadlock: false,
+		invariants: [
+			'noWriteAcceptedAfterStop',
+			'allWritesSettledAtTerminal',
+			'settledImpliesEnded',
+			'abortListenerCleanedAtSettle',
+			'teardownOnlyAfterSettle',
+		],
+		states: 96,
+		controls: [
+			{
+				target: 'noWriteAcceptedAfterStop',
+				from: '\tif (state.settled || state.terminated) return\n\tstate.writePending = true',
+				to: '\tif (state.settled) return\n\tstate.writePending = true',
+			},
+			{
+				target: 'allWritesSettledAtTerminal',
+				from: '\tstate.settled = true\n\tstate.abortAttached = false\n\tstate.writePending = false',
+				to: '\tstate.settled = true\n\tstate.abortAttached = false',
+			},
+			{
+				target: 'settledImpliesEnded',
+				from: "\tif (reason === 'close' && !state.ended) state.ended = true",
+				to: '',
+			},
+			{
+				target: 'abortListenerCleanedAtSettle',
+				from: '\tstate.settled = true\n\tstate.abortAttached = false\n\tstate.writePending = false',
+				to: '\tstate.settled = true\n\tstate.writePending = false',
+			},
+			{
+				target: 'teardownOnlyAfterSettle',
+				from: '\tif (!state.settled) return\n\tstate.teardownRan = true',
+				to: '\tstate.teardownRan = true',
+			},
+		],
+	},
+	{
+		name: 'processExecution',
+		subjects: ['src/server/processes/ProcessExecution.ts'],
+		deadlock: false,
+		invariants: [
+			'singleSettlement',
+			'timersClearedAtFinish',
+			'cleanupAbortedAtFinish',
+			'noLateInputFailureAfterTerminate',
+		],
+		states: 64,
+		controls: [
+			{
+				target: 'singleSettlement',
+				from: '\tif (state.finished) return\n\tstate.finished = true',
+				to: '\tstate.finished = true',
+			},
+			{
+				target: 'timersClearedAtFinish',
+				from: '\tstate.timeoutTimer = false\n\tstate.confirmTimer = false',
+				to: '\tstate.timeoutTimer = false',
+			},
+			{
+				target: 'cleanupAbortedAtFinish',
+				from: '\tstate.confirmTimer = false\n\tstate.cleanupActive = false',
+				to: '\tstate.confirmTimer = false',
+			},
+			{
+				target: 'noLateInputFailureAfterTerminate',
+				from: "\tif (state.finished || state.terminated) return\n\tstate.lastInputFault = state.terminated ? 'afterTerminate' : 'live'",
+				to: "\tif (state.finished) return\n\tstate.lastInputFault = state.terminated ? 'afterTerminate' : 'live'",
+			},
+		],
+	},
+	{
+		name: 'processManagerLifecycle',
+		subjects: ['src/server/processes/ProcessManager.ts'],
+		deadlock: false,
+		invariants: [
+			'noChildAdoptedWhileDestroying',
+			'noLeakedIdAfterFailureOrEvict',
+			'allOrphansDrainedAtDestroy',
+			'emptyRegistryAtDestroy',
+		],
+		states: 64,
+		controls: [
+			{
+				target: 'noChildAdoptedWhileDestroying',
+				from: '\tif (state.destroying || state.idReserved) return',
+				to: '\tif (state.idReserved) return',
+			},
+			{
+				target: 'noLeakedIdAfterFailureOrEvict',
+				from: "\tif (phase === 'fail') {\n\t\tstate.idReserved = false",
+				to: "\tif (phase === 'fail') {",
+			},
+			{
+				target: 'allOrphansDrainedAtDestroy',
+				from: '\tif (state.orphanQueued) state.orphanQueued = false',
+				to: '',
+			},
+			{
+				target: 'emptyRegistryAtDestroy',
+				from: '\tstate.childRegistered = false\n\tstate.idReserved = false\n\tstate.destroyed = true',
+				to: '\tstate.destroyed = true',
+			},
+		],
+	},
+])

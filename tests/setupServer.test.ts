@@ -13,6 +13,7 @@ import {
 	collectProcessCases,
 	createProcessScenarioContext,
 	ExitBoundary,
+	PACKAGE_ROOT,
 	PROCESS_EVENTS_MATRIX,
 	PROCESS_EXEC_STRICTS,
 	PROCESS_EXEC_TRIGGERS,
@@ -22,6 +23,8 @@ import {
 	ProcessScenarioContext,
 	readProcessMatrix,
 	resolveChildFixture,
+	TLA_CASES,
+	TLA_DIRECTORY,
 } from './setupServer.js'
 
 // This proof drives the command `childCommand` builds through a real child process, so the
@@ -183,6 +186,23 @@ describe('process matrix catalogs, scenarios, and mutation helpers', () => {
 			['process-1'],
 		)
 		expect(appended.rows).toHaveLength(matrix.rows.length)
+	})
+})
+
+describe('TLA_CASES', () => {
+	it('freezes TLA_CASES with one control per invariant and resolves existing fixture directories', () => {
+		expect(Object.isFrozen(TLA_CASES)).toBe(true)
+		expect(existsSync(PACKAGE_ROOT)).toBe(true)
+		expect(existsSync(TLA_DIRECTORY)).toBe(true)
+		expect(TLA_DIRECTORY.endsWith('tla')).toBe(true)
+		expect(TLA_CASES.map((entry) => entry.name)).toStrictEqual([
+			'supervisorLifecycle',
+			'processExecution',
+			'processManagerLifecycle',
+		])
+		for (const entry of TLA_CASES) {
+			expect(entry.controls.map((control) => control.target)).toStrictEqual([...entry.invariants])
+		}
 	})
 })
 
