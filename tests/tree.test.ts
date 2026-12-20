@@ -3,6 +3,7 @@ import {
 	collectMatrixOwed,
 	dropMatrixRow,
 	executeScenarios,
+	type MatrixCase,
 	renderMatrixFindings,
 	replaceMatrixOutcome,
 	scanMatrix,
@@ -13,7 +14,7 @@ import {
 	scanMatrixTransitions,
 	scanMatrixUnlisted,
 } from '@orkestrel/test'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import {
 	appendRawProcessMatrixRow,
 	buildProcessScenarios,
@@ -30,8 +31,20 @@ import {
 } from './setupServer.js'
 
 const PROCESS_MATRIX = readProcessMatrix()
+const started: { promise: Promise<readonly MatrixCase[]> | undefined } = { promise: undefined }
+
+function startProcessCases(): Promise<readonly MatrixCase[]> {
+	started.promise ??= collectProcessCases()
+	return started.promise
+}
 
 describe('process lifecycle and execution transition matrix proofs', () => {
+	const observed: { cases: readonly MatrixCase[] } = { cases: [] }
+
+	beforeAll(async () => {
+		observed.cases = Object.freeze(await startProcessCases())
+	}, 60_000)
+
 	it('passes structural validation and has zero conflicts across ruled and today', () => {
 		const findings = scanMatrix(PROCESS_MATRIX)
 
@@ -100,7 +113,7 @@ describe('process lifecycle and execution transition matrix proofs', () => {
 		const subjects = buildProcessSubjects()
 		const supervisorSubjects = subjects.filter((subject) => subject.surface === 'supervisor')
 		const executionSubjects = subjects.filter((subject) => subject.surface === 'execution')
-		const cases = await collectProcessCases()
+		const cases = observed.cases
 
 		expect(cases).toHaveLength(40)
 		expect(renderMatrixFindings(scanMatrixIdle(PROCESS_MATRIX, subjects, 'today'))).toBe('')
@@ -129,6 +142,12 @@ describe('process lifecycle and execution transition matrix proofs', () => {
 })
 
 describe('process matrix planted negative controls', () => {
+	const observed: { cases: readonly MatrixCase[] } = { cases: [] }
+
+	beforeAll(async () => {
+		observed.cases = Object.freeze(await startProcessCases())
+	}, 60_000)
+
 	it('catches a dropped transition row through scanMatrixTransitions and scanMatrixCases', async () => {
 		const mutated = dropMatrixRow(PROCESS_MATRIX, 'process-1')
 		const transitionFindings = scanMatrixTransitions(mutated, {
@@ -139,7 +158,7 @@ describe('process matrix planted negative controls', () => {
 			guards: [{ surface: 'supervisor' }],
 			time: 'today',
 		})
-		const caseFindings = scanMatrixCases(mutated, await collectProcessCases(), 'today')
+		const caseFindings = scanMatrixCases(mutated, observed.cases, 'today')
 
 		expect(
 			transitionFindings.some((finding) => finding.detail.includes('missing transition cell')),
