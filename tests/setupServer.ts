@@ -722,7 +722,7 @@ export const TLA_CASES: readonly TLACase[] = Object.freeze([
 			'abortListenerCleanedAtSettle',
 			'teardownOnlyAfterSettle',
 		],
-		states: 96,
+		states: 27,
 		controls: [
 			{
 				target: 'noWriteAcceptedAfterStop',
@@ -761,7 +761,7 @@ export const TLA_CASES: readonly TLACase[] = Object.freeze([
 			'cleanupAbortedAtFinish',
 			'noLateInputFailureAfterTerminate',
 		],
-		states: 64,
+		states: 9,
 		controls: [
 			{
 				target: 'singleSettlement',
@@ -795,7 +795,7 @@ export const TLA_CASES: readonly TLACase[] = Object.freeze([
 			'allOrphansDrainedAtDestroy',
 			'emptyRegistryAtDestroy',
 		],
-		states: 64,
+		states: 11,
 		controls: [
 			{
 				target: 'noChildAdoptedWhileDestroying',

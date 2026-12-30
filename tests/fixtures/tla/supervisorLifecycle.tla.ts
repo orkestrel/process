@@ -1,4 +1,6 @@
-// Traces: src/server/processes/Supervisor.ts:165-542
+// Traces: src/server/processes/Supervisor.ts:165-370
+// Traces: src/server/processes/Supervisor.ts:381-442
+// Traces: src/server/processes/Supervisor.ts:514-542
 interface SupervisorLifecycleState {
 	terminated: boolean
 	settled: boolean

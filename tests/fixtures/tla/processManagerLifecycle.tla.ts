@@ -1,4 +1,4 @@
-// Traces: src/server/processes/ProcessManager.ts:118-235
+// Traces: src/server/processes/ProcessManager.ts:118-234
 interface ProcessManagerLifecycleState {
 	destroying: boolean
 	destroyed: boolean
