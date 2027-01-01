@@ -2770,20 +2770,35 @@ export function readPolicyLiteral(source: unknown): string | undefined {
  * @returns Each literal specifier the tree names.
  */
 export function collectPolicySpecifiers(node: unknown): readonly string[] {
-	if (Array.isArray(node)) return node.flatMap((child: unknown) => collectPolicySpecifiers(child))
-	if (!isRecord(node)) return []
-	const type: unknown = Object.getOwnPropertyDescriptor(node, 'type')?.value
-	const value = readPolicyLiteral(Object.getOwnPropertyDescriptor(node, 'source')?.value)
-	return [
-		...(value !== undefined &&
-		(type === 'ImportDeclaration' ||
+	const specifiers: string[] = []
+	const stack: unknown[] = [node]
+	while (stack.length > 0) {
+		const current: unknown = stack.pop()
+		if (Array.isArray(current)) {
+			for (let index = current.length - 1; index >= 0; index -= 1) {
+				const child: unknown = current[index]
+				if (Array.isArray(child) || isRecord(child)) stack.push(child)
+			}
+			continue
+		}
+		if (!isRecord(current)) continue
+		const type: unknown = Object.getOwnPropertyDescriptor(current, 'type')?.value
+		if (
+			type === 'ImportDeclaration' ||
 			type === 'ExportAllDeclaration' ||
 			type === 'ExportNamedDeclaration' ||
-			type === 'ImportExpression')
-			? [value]
-			: []),
-		...Object.values(node).flatMap((child: unknown) => collectPolicySpecifiers(child)),
-	]
+			type === 'ImportExpression'
+		) {
+			const value = readPolicyLiteral(Object.getOwnPropertyDescriptor(current, 'source')?.value)
+			if (value !== undefined) specifiers.push(value)
+		}
+		const values = Object.values(current)
+		for (let index = values.length - 1; index >= 0; index -= 1) {
+			const child: unknown = values[index]
+			if (Array.isArray(child) || isRecord(child)) stack.push(child)
+		}
+	}
+	return specifiers
 }
 
 /** Names the asset extensions `vite/client` types through an ambient wildcard declaration. */

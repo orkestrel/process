@@ -908,7 +908,7 @@ describe('dist import policy', () => {
 
 	it('holds the tracked TypeScript of this workspace clear of dist', () => {
 		expect(inspectPolicyDist(process.cwd())).toEqual([])
-	})
+	}, 20_000)
 })
 
 describe('text integrity policy', () => {

@@ -2494,7 +2494,7 @@ The dependency tables select these floors:
 | `@vitest/browser-playwright` | `^5.1.2`   | Browser tooling                                                                                            |
 | `oxlint`                     | `1.96.0`   | Every workspace (exact hold until upstream fixes `oxlint@1.97.0`'s `TSModuleDeclaration.attributes` crash) |
 | `oxfmt`                      | `^0.85.0`  | Every workspace                                                                                            |
-| `@microsoft/api-extractor`   | `^7.61.2`  | Declaration builds; uses its bundled TypeScript 6.0.3 engine                                               |
+| `@microsoft/api-extractor`   | `^7.61.3`  | Declaration builds; uses its bundled TypeScript 6.0.3 engine                                               |
 | `playwright`                 | `^1.65.1`  | Browser tooling                                                                                            |
 | Vite                         | `^8.4.6`   | Every workspace                                                                                            |
 | `@types/node`                | `^24.19.5` | Every workspace; generated workspaces support Node `>=22.18.0`                                             |
